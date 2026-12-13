@@ -74,6 +74,19 @@ class Settings:
             os.getenv("HISAR_GOOGLE_TOKEN_STORE", str(self.sandbox_root / ".hisar" / "google_token.json"))
         )
 
+        # ── share links + passkey approval ──
+        # The passkey is bound to this domain. Defaults to the public domain;
+        # with neither set it is taken from the request (local development).
+        self.public_domain = os.getenv("HISAR_PUBLIC_DOMAIN", "").strip()
+        self.webauthn_rp_id = os.getenv("HISAR_WEBAUTHN_RP_ID", "").strip() or self.public_domain
+        self.webauthn_origin = os.getenv("HISAR_WEBAUTHN_ORIGIN", "").strip() or (
+            f"https://{self.webauthn_rp_id}" if self.webauthn_rp_id else ""
+        )
+        # How long an approved download stays usable (resumes, retries).
+        self.share_grant_seconds = int(os.getenv("HISAR_SHARE_GRANT_SECONDS", "3600"))
+        # How long a request waits for approval before it lapses.
+        self.share_request_ttl = int(os.getenv("HISAR_SHARE_REQUEST_TTL", "900"))
+
         # ── serving ──
         self.static_dir = Path(os.getenv("HISAR_STATIC_DIR", "./dist"))
         self.cors_origins = [

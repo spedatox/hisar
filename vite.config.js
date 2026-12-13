@@ -6,7 +6,7 @@ import react from "@vitejs/plugin-react";
 // them same-origin so the session cookie works exactly as it does in
 // production behind Caddy — no CORS, no SameSite surprises.
 const API = process.env.HISAR_DEV_API || "http://127.0.0.1:8600";
-const proxied = ["/auth", "/files", "/deposit", "/drive", "/health"];
+const proxied = ["/auth", "/files", "/deposit", "/drive", "/health", "/shares", "/passkeys", "/sharing", "^/s/"];
 
 const pwa = {
   name: "hisar-offline",

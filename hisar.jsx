@@ -129,6 +129,21 @@ const TRANSLATIONS = {
     drive_disconnected: "Google Drive disconnected",
     drive_cancelled: "Google Drive connection cancelled",
     open_in_drive: "Open in Google Drive",
+    share_link: "Share Link…",
+    sharing_approvals: "Sharing & Approvals…",
+    share_title: "Share “{name}”",
+    share_desc: "Anyone you send the link to can open this page.",
+    share_mode_protected: "Protected — I approve each download with my passkey",
+    share_mode_public: "Anyone with the link can download",
+    share_create: "Create Link",
+    share_copy: "Copy",
+    share_copied: "Link copied",
+    share_revoke: "Revoke",
+    share_revoked: "Link revoked",
+    share_done: "Done",
+    share_downloads: "downloads",
+    share_manage: "Approvals & passkeys…",
+    share_pending: "Download request waiting for your approval",
     uploaded: "uploaded",
     files_uploaded: "files uploaded",
     moved_to_trash: "Moved to Trash",
@@ -250,6 +265,21 @@ const TRANSLATIONS = {
     drive_disconnected: "Google Drive bağlantısı kesildi",
     drive_cancelled: "Google Drive bağlantısı iptal edildi",
     open_in_drive: "Google Drive'da aç",
+    share_link: "Paylaşım Bağlantısı…",
+    sharing_approvals: "Paylaşım ve Onaylar…",
+    share_title: "“{name}” paylaş",
+    share_desc: "Bağlantıyı gönderdiğiniz herkes bu sayfayı açabilir.",
+    share_mode_protected: "Korumalı — her indirmeyi geçiş anahtarımla onaylarım",
+    share_mode_public: "Bağlantıya sahip herkes indirebilir",
+    share_create: "Bağlantı Oluştur",
+    share_copy: "Kopyala",
+    share_copied: "Bağlantı kopyalandı",
+    share_revoke: "İptal Et",
+    share_revoked: "Bağlantı iptal edildi",
+    share_done: "Bitti",
+    share_downloads: "indirme",
+    share_manage: "Onaylar ve geçiş anahtarları…",
+    share_pending: "Onayınızı bekleyen bir indirme isteği var",
     uploaded: "yüklendi",
     files_uploaded: "dosya yüklendi",
     moved_to_trash: "Çöp Kutusu'na taşındı",
@@ -1126,6 +1156,7 @@ function MenuBar({ user, theme, onToggleTheme, onLogout, onNewFinder, onAbout, o
         <InstallAppButton className="menu-row menu-install" />
         <Sep />
         <Row label={t("system_settings")} disabled />
+        <Row label={t("sharing_approvals")} on={() => api.openSharing()} />
         <Sep />
         {drive?.enabled && (drive.connected
           ? <Row label={`${t("disconnect_drive")}${drive.email ? ` (${drive.email})` : ""}`} on={onDisconnectDrive} />
@@ -1315,6 +1346,7 @@ function FinderWindow({ win, active, fs, loading, loadDir, notify, onError, driv
   const [dlg, setDlg] = useState(null);
   const [band, setBand] = useState(null);
   const [ql, setQl] = useState(null);
+  const [share, setShare] = useState(null);   // file name whose share dialog is open
   const [xfer, setXfer] = useState(null);   // in-flight upload, for the progress bar
   const fileInput = useRef();
   const areaRef = useRef();
@@ -1695,6 +1727,9 @@ function FinderWindow({ win, active, fs, loading, loadDir, notify, onError, driv
                 {fs[joinPath(cwd, ctx.target)]?.type === "file" && (
                   <div className="ctx-row" onClick={() => { doDownload(sel.size ? [...sel] : [ctx.target]); setCtx(null); }}>{t("download")}</div>
                 )}
+                {fs[joinPath(cwd, ctx.target)]?.type === "file" && (
+                  <div className="ctx-row" onClick={() => { setShare(ctx.target); setCtx(null); }}>{t("share_link")}</div>
+                )}
                 {fs[joinPath(cwd, ctx.target)]?.webLink && (
                   <div className="ctx-row" onClick={() => { window.open(fs[joinPath(cwd, ctx.target)].webLink, "_blank", "noopener"); setCtx(null); }}>{t("open_in_drive")}</div>
                 )}
@@ -1729,11 +1764,101 @@ function FinderWindow({ win, active, fs, loading, loadDir, notify, onError, driv
         />
       )}
 
+      {/* share link */}
+      {share && (
+        <ShareDialog name={share} path={joinPath(cwd, share)} notify={notify} onError={onError}
+          onClose={() => setShare(null)} />
+      )}
+
       {/* quick look */}
       {ql && fs[joinPath(cwd, ql)] && (
         <QuickLook name={ql} node={fs[joinPath(cwd, ql)]} path={joinPath(cwd, ql)} onClose={() => setQl(null)} />
       )}
     </>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   Share link dialog
+   ════════════════════════════════════════════════════════════════════════ */
+function ShareDialog({ name, path, notify, onError, onClose }) {
+  const { t } = useLanguage();
+  const [links, setLinks] = useState(null);
+  const [mode, setMode] = useState("protected");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    api.listShares(path).then((r) => setLinks(r.shares)).catch((e) => { onError(e); setLinks([]); });
+  }, [path, onError]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+
+  const copy = async (u) => {
+    try { await navigator.clipboard.writeText(u); notify(t("share_copied")); }
+    // No clipboard access (plain HTTP, embedded browser): the link is shown
+    // in a selectable field above, so leave copying to the user.
+    catch { /* fall through */ }
+  };
+  const run = async (fn) => {
+    setBusy(true);
+    try { await fn(); } catch (e) { onError(e); } finally { setBusy(false); load(); }
+  };
+  const create = () => run(async () => { const s = await api.createShare(path, mode); await copy(s.url); });
+
+  const radio = (value, label) => (
+    <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, margin: "6px 0", cursor: "pointer" }}>
+      <input type="radio" name="share-mode" checked={mode === value} onChange={() => setMode(value)}
+        style={{ width: "auto", marginTop: 2 }} />
+      <span>{label}</span>
+    </label>
+  );
+
+  return (
+    <div className="dialog-bg" onMouseDown={onClose} onTouchStart={onClose}>
+      <div className="dialog" style={{ width: 400, maxWidth: "92vw" }}
+        onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+        <h3>{t("share_title").replace("{name}", name)}</h3>
+        <p>{t("share_desc")}</p>
+
+        {links === null ? <p>{t("loading")}</p> : links.map((s) => (
+          <div key={s.id} style={{ padding: "8px 0", borderTop: ".5px solid var(--sep2)" }}>
+            <input readOnly value={s.url} onFocus={(e) => e.target.select()}
+              style={{ fontFamily: "var(--mono, monospace)", fontSize: 11 }} />
+            <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
+              <select value={s.mode} disabled={busy}
+                onChange={(e) => run(() => api.updateShare(s.id, e.target.value))}
+                style={{ flex: 1, minWidth: 160, fontSize: 12, padding: "4px 6px", borderRadius: 6,
+                         background: "transparent", color: "var(--txt)", border: "1px solid var(--sep2)" }}>
+                <option value="protected">{t("share_mode_protected")}</option>
+                <option value="public">{t("share_mode_public")}</option>
+              </select>
+              <button className="btn sec" onClick={() => copy(s.url)}>{t("share_copy")}</button>
+              <button className="btn sec" style={{ color: "#ff453a" }} disabled={busy}
+                onClick={() => run(async () => { await api.revokeShare(s.id); notify(t("share_revoked")); })}>
+                {t("share_revoke")}</button>
+            </div>
+            <div style={{ fontSize: 11, color: "var(--txt2)", marginTop: 4 }}>{s.downloads} {t("share_downloads")}</div>
+          </div>
+        ))}
+
+        <div style={{ borderTop: ".5px solid var(--sep2)", paddingTop: 8, marginTop: 4 }}>
+          {radio("protected", t("share_mode_protected"))}
+          {radio("public", t("share_mode_public"))}
+        </div>
+
+        <div className="dialog-actions" style={{ justifyContent: "space-between" }}>
+          <button className="btn sec" onClick={() => api.openSharing()}>{t("share_manage")}</button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn sec" onClick={onClose}>{t("share_done")}</button>
+            <button className="btn pri" disabled={busy} onClick={create}>{t("share_create")}</button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -2050,6 +2175,23 @@ function Desktop({ theme, setTheme, user, onLogout }) {
   const notify = useCallback((message, kind = "info") => {
     setToast({ message, kind, id: Date.now() });
   }, []);
+
+  // Someone opened a protected share link: say so, so it can be approved on
+  // the Sharing page. Polling is enough for a one-owner system.
+  const seenRequests = useRef(null);
+  useEffect(() => {
+    let alive = true;
+    const check = () => api.shareRequests().then(({ requests }) => {
+      if (!alive) return;
+      const pending = requests.filter((r) => r.status === "pending").map((r) => r.id);
+      const known = seenRequests.current;
+      if (known && pending.some((id) => !known.has(id))) notify(t("share_pending"));
+      seenRequests.current = new Set([...(known || []), ...pending]);
+    }).catch(() => { /* not fatal: the Sharing page shows the same list */ });
+    check();
+    const id = setInterval(check, 15000);
+    return () => { alive = false; clearInterval(id); };
+  }, [notify, t]);
 
   // A 401 anywhere means the session expired — drop straight to the lock
   // screen instead of letting the desktop rot into a wall of failed requests.

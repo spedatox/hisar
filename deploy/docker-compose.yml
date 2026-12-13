@@ -33,6 +33,8 @@ services:
       HISAR_GOOGLE_CLIENT_ID: ${HISAR_GOOGLE_CLIENT_ID:-}
       HISAR_GOOGLE_CLIENT_SECRET: ${HISAR_GOOGLE_CLIENT_SECRET:-}
       HISAR_GOOGLE_REDIRECT_URI: ${HISAR_GOOGLE_REDIRECT_URI:-}
+      # Share links are built on this domain, and passkeys are bound to it.
+      HISAR_PUBLIC_DOMAIN: ${HISAR_PUBLIC_DOMAIN:-}
     volumes:
       # The vault is the only writable mount. Forge writes into
       # Forge/workspaces of this same directory, directly on the host.

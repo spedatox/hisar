@@ -266,3 +266,14 @@ export async function driveConnect() {
     }, 600);
   });
 }
+
+/* ── Share links ────────────────────────────────────────────────────── */
+
+export const listShares = (path) => request("/shares", { params: { path } });
+export const createShare = (path, mode) => json("/shares", "POST", { path, mode });
+export const updateShare = (id, mode) => json(`/shares/${id}`, "PATCH", { mode });
+export const revokeShare = (id) => request(`/shares/${id}`, { method: "DELETE" });
+export const shareRequests = () => request("/shares/requests");
+// Approvals and passkeys live on their own page: it works the same on a phone
+// and keeps the WebAuthn ceremony out of the desktop bundle.
+export const openSharing = () => window.open(url("/sharing"), "_blank", "noopener");

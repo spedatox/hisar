@@ -143,10 +143,33 @@ async def download_file(
     principal: Principal = Depends(require_reader),
 ):
     p = normalize(path)
+    if library_vault.contains(p) and not principal.is_owner:
+        raise HTTPException(403, "Managed records require owner or scoped library credentials")
+    return await serve_file(p, inline=inline)
+
+
+async def describe_file(p: str) -> dict:
+    """Name and size of a downloadable file, or an HTTP error. Used by share
+    links to show the recipient what they are about to receive."""
+    if library_vault.contains(p):
+        name = p.rsplit("/", 1)[-1]
+        return {"name": name, "size": None, "provider": "library"}
+    if is_drive_path(p):
+        entry = await get_drive().stat(p)
+        if entry.is_dir:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Cannot share a directory")
+        return {"name": entry.name, "size": entry.size, "provider": "drive"}
+    real = vault.resolve(_root(), p, must_exist=True)
+    if real.is_dir():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Cannot share a directory")
+    return {"name": real.name, "size": real.stat().st_size, "provider": "vault"}
+
+
+async def serve_file(p: str, *, inline: bool = False):
+    """Stream one file from whichever provider owns `p`. Authorization is the
+    caller's job: the owner route and share links both end up here."""
     disposition = "inline" if inline else "attachment"
     if library_vault.contains(p):
-        if not principal.is_owner:
-            raise HTTPException(403, "Managed records require owner or scoped library credentials")
         import asyncio
         return await asyncio.to_thread(library_vault.original, _root(), p, inline=inline)
     if is_drive_path(p):

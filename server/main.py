@@ -186,8 +186,10 @@ def create_app() -> FastAPI:
     # ── file routes ──────────────────────────────────────────────────────
 
     from .library_routes import router as library_router
+    from .shares import router as shares_router
     app.include_router(library_router)
     app.include_router(files_router)
+    app.include_router(shares_router)
 
     # ── static client (dist/) with SPA fallback ──────────────────────────
 
