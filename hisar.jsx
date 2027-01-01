@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from "react";
 import * as api from "./api.js";
 import HallOfRecords from "./HallOfRecords.jsx";
+import AboutHisar from "./AboutHisar.jsx";
 import { DRIVE_MOUNT, isDrivePath } from "./api.js";
 import { InstallAppButton, InstallAppProvider } from "./pwa/InstallApp.jsx";
 
@@ -39,7 +40,7 @@ const TRANSLATIONS = {
     iacon: "Iacon Hall of Records",
 
     // Menubar
-    about_reserve: "About This Reserve",
+    about_reserve: "About Hisar",
     install_hisar: "Install Hisar",
     install_ios: "Open the Share menu and tap Add to Home Screen. If you see Open as Web App, leave it on, then tap Add.",
     install_mac: "In Safari, choose File, then Add to Dock. Select Add to install Hisar.",
@@ -179,7 +180,7 @@ const TRANSLATIONS = {
     iacon: "Iacon Kayıtlar Salonu",
 
     // Menubar
-    about_reserve: "Bu Rezerv Hakkında",
+    about_reserve: "Hisar Hakkında",
     install_hisar: "Hisar’ı Yükle",
     install_ios: "Paylaş menüsünü açıp Ana Ekrana Ekle’ye dokunun. Web Uygulaması Olarak Aç seçeneği varsa açık bırakıp Ekle’ye dokunun.",
     install_mac: "Safari’de Dosya menüsünden Dock’a Ekle’yi seçin. Hisar’ı yüklemek için Ekle’ye tıklayın.",
@@ -1808,7 +1809,7 @@ function Dock({ running, bouncing, minimized, onOpenFinder, onOpenIacon, onToggl
     entries.push({ sep: true, id: "sep-min" });
     minimized.forEach((m) => entries.push({
       id: "min-" + m.id, label: m.title, run: true, mini: true,
-      icon: m.kind === "iacon" ? <IcIacon /> : m.kind === "finder" ? <IcFinder /> : <IcTextEdit />,
+      icon: m.kind === "iacon" ? <IcIacon /> : m.kind === "about" ? <DriveIcon s={48} /> : m.kind === "finder" ? <IcFinder /> : <IcTextEdit />,
       on: () => onRestore(m.id),
     }));
   }
@@ -2145,6 +2146,19 @@ function Desktop({ theme, setTheme, user, onLogout }) {
     bounce("finder");
   }, [windows, vw, vh, isMobile, bounce]);
 
+  const openAbout = () => {
+    const open = windows.find((w) => w.kind === "about");
+    if (open) return focus(open.id);
+    const w = isMobile ? vw : Math.min(1000, vw - 40), h = isMobile ? vh - MENUBAR_H : Math.min(660, vh - MENUBAR_H - 110);
+    const id = idRef.current++;
+    zRef.current += 1;
+    setWindows((ws) => [...ws, {
+      id, kind: "about", x: Math.round((vw - w) / 2), y: isMobile ? MENUBAR_H : MENUBAR_H + 18, w, h,
+      z: zRef.current, minimized: false, maximized: isMobile,
+    }]);
+    setActiveId(id);
+  };
+
   // Dock Finder icon: focus the front Finder if visible, restore one if all are
   // minimized, else open a fresh window.
   const dockFinder = () => {
@@ -2214,7 +2228,7 @@ function Desktop({ theme, setTheme, user, onLogout }) {
   }, [windows]);
 
   const minimized = useMemo(() => windows.filter((w) => w.minimized).map((w) => ({
-    id: w.id, kind: w.kind, title: w.kind === "iacon" ? t("iacon") : w.kind === "finder" ? t("dock_finder") : baseName(w.path || "Untitled"),
+    id: w.id, kind: w.kind, title: w.kind === "iacon" ? t("iacon") : w.kind === "about" ? t("about_reserve") : w.kind === "finder" ? t("dock_finder") : baseName(w.path || "Untitled"),
   })), [windows, t]);
 
   // global shortcuts
@@ -2240,7 +2254,7 @@ function Desktop({ theme, setTheme, user, onLogout }) {
         onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
         onLogout={doLogout} onNewFinder={() => openFinder("/")}
         drive={drive} onConnectDrive={connectDrive} onDisconnectDrive={disconnectDrive}
-        onAbout={() => openFinder("/")}
+        onAbout={openAbout}
         onSpotlight={() => setSpotlight(true)} />
 
       {!isMobile && deskIcons.map((d) => (
@@ -2259,6 +2273,12 @@ function Desktop({ theme, setTheme, user, onLogout }) {
           onZoom={() => zoom(w.id)} onChange={(p) => change(w.id, p)}>
           <HallOfRecords lang={lang} onError={handleError} notify={notify}
             initialJournal={w.initialJournal} initialIncident={w.initialIncident} />
+        </WindowShell>
+      ) : w.kind === "about" ? (
+        <WindowShell key={w.id} win={w} active={activeId === w.id} compact title={t("about_reserve")}
+          onFocus={() => focus(w.id)} onClose={() => closeWin(w.id)} onMinimize={() => minimize(w.id)}
+          onZoom={() => zoom(w.id)} onChange={(p) => change(w.id, p)}>
+          <AboutHisar lang={lang} user={user} />
         </WindowShell>
       ) : w.kind === "finder" ? (
         <FinderWindow key={w.id} win={w} active={activeId === w.id} fs={fs}
