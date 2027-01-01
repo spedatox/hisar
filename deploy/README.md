@@ -1,6 +1,6 @@
 # Deploying H.İ.S.A.R. (Phase H2)
 
-Target: `https://hisar.spedatox.systems`, beside SPEDA Mark VI on the Contabo
+Target: `https://hisar.spedatox.tech`, beside SPEDA Mark VI on the Contabo
 host, sharing one vault with Forge.
 
 ---
@@ -31,7 +31,7 @@ Keep `HISAR_MACHINE_TOKEN` — Igor's `hisar_deposit` skill (Phase H3) and Forge
 
 ## 3. DNS
 
-One A record: `hisar.spedatox.systems` → the Contabo IP.
+One A record: `hisar.spedatox.tech` → the Contabo IP.
 
 ## 4. Caddy
 
@@ -41,7 +41,7 @@ in the `.env` above — so the hostname lives with Hisar's other config instead 
 in a public repo. Caddy provisions the certificate automatically.
 
 Note that Hisar's hostname is a **sibling** of SPEDA's `$DOMAIN`
-(`speda.spedatox.systems`), not a subdomain of it — which is exactly why it
+(`speda.spedatox.tech`), not a subdomain of it — which is exactly why it
 cannot be written as `hisar.{$DOMAIN}`.
 
 ## 5. Compose
@@ -64,7 +64,7 @@ so a server without Hisar configured is untouched.
 ```bash
 cd /path/to/speda-mark6
 ./deploy.sh
-curl -s https://hisar.spedatox.systems/health
+curl -s https://hisar.spedatox.tech/health
 ```
 
 After the first deploy, pushing to `hisar-mk1` does **not** redeploy by itself —
@@ -92,7 +92,7 @@ In Google Cloud Console → **APIs & Services**:
    Scope: `https://www.googleapis.com/auth/drive`.
 3. **Credentials → OAuth client ID → Web application**. Authorized redirect
    URI, exactly:
-   `https://hisar.spedatox.systems/drive/oauth/callback`
+   `https://hisar.spedatox.tech/drive/oauth/callback`
 4. Put the client ID/secret into `.env`, restart, then in the desktop:
    **H.İ.S.A.R. menu → Connect Google Drive…**
 
@@ -107,7 +107,7 @@ volume. "Disconnect Google Drive" deletes it.
 
 ## Verification checklist (plan's H2 done-signals)
 
-- [ ] `https://hisar.spedatox.systems` serves the desktop over TLS
+- [ ] `https://hisar.spedatox.tech` serves the desktop over TLS
 - [ ] Login with the owner password succeeds; a refresh keeps the session
 - [ ] Upload from a phone lands in `Transfers/` with a progress bar
 - [ ] `docker compose down && up` — the vault contents survive

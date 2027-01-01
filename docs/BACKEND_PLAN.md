@@ -2,7 +2,7 @@
 
 The missing half of Hisar: a FastAPI service that turns the web desktop from an
 in-memory demo into a real, sandboxed file vault at
-`https://hisar.spedatox.systems`, serving three consumers:
+`https://hisar.spedatox.tech`, serving three consumers:
 
 1. **The owner** — daily file transfer from any device, through the desktop UI.
 2. **SPEDA Mark VI agents** — write-only deposits via `hisar_deposit`
@@ -265,7 +265,7 @@ from a phone on the LAN, drag a file in, watch progress, pull it back down.
 | 8 | Dockerfile + manual e2e from a second device | 7 |
 
 Steps 4 and 5 can interleave. After step 8, Phase H2 (Caddy block, compose
-service, DNS for `hisar.spedatox.systems`) proceeds per the placement plan, and
+service, DNS for `hisar.spedatox.tech`) proceeds per the placement plan, and
 the Igor-side `hisar_deposit` skill (H3) can be built against `/api/deposit`.
 
 ---

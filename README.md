@@ -136,7 +136,7 @@ docker compose -f deploy/docker-compose.yml up --build
 ```
 
 See [`deploy/README.md`](deploy/README.md) for the production deployment at
-`hisar.spedatox.systems` (DNS, Caddy, Forge placement, Google Cloud setup).
+`hisar.spedatox.tech` (DNS, Caddy, Forge placement, Google Cloud setup).
 
 ## Architecture
 

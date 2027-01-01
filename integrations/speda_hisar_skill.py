@@ -28,7 +28,7 @@ OUTPUT_DIR = Path("/tmp/speda_outputs")
 
 DESCRIPTION = """\
 Deposits a file into H.İ.S.A.R., the owner's permanent file vault at \
-hisar.spedatox.systems. Use it when the owner asks to save, keep, archive, or \
+hisar.spedatox.tech. Use it when the owner asks to save, keep, archive, or \
 "put in Hisar" a file you generated or received — deliverables written to \
 /tmp/speda_outputs are wiped after 24 hours, so anything worth keeping must be \
 deposited here to survive. Do NOT use it for scratch output nobody asked to \
