@@ -8,8 +8,8 @@
   "lang": "en",
   "display": "standalone",
   "categories": ["productivity", "utilities"],
-  "background_color": "#0a0a16",
-  "theme_color": "#0a0a16",
+  "background_color": "#071024",
+  "theme_color": "#071024",
   "icons": [
     {
       "src": "/icon-192.png",

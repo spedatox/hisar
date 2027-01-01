@@ -47,6 +47,7 @@ from webauthn.helpers.structs import (
 )
 
 from .auth import Principal, _principal_from_request, require_owner
+from . import share_page as pages
 from .config import get_settings
 from .paths import normalize
 
@@ -443,21 +444,19 @@ def _link_state(conn, request: Request, share: sqlite3.Row) -> str:
 
 
 @router.get("/s/{token}", response_class=HTMLResponse)
-async def share_page(token: str, request: Request):
+async def open_share(token: str, request: Request):
     from .files import describe_file
     with closing(_connect()) as conn:
         try:
             share = _share_by_token(conn, token)
         except HTTPException:
-            return _page("Link unavailable", _message_html(
-                "Link unavailable", "This link does not exist or was revoked by its owner."), 404)
+            return pages.message(request, "gone", 404)
         state = _link_state(conn, request, share)
     try:
         info = await describe_file(share["path"])
     except HTTPException:
-        return _page("File unavailable", _message_html(
-            "File unavailable", "The shared file was moved or deleted."), 410)
-    return _page(info["name"], _recipient_html(token, info, share["mode"], state))
+        return pages.message(request, "moved", 410)
+    return pages.recipient(request, token, info["name"], _fmt_size(info.get("size")), state)
 
 
 @router.post("/s/{token}/request")
@@ -519,8 +518,7 @@ async def shared_download(token: str, request: Request):
 async def sharing_page(request: Request):
     p = _principal_from_request(request)
     if p is None or not p.is_owner:
-        return _page("Sharing", _message_html(
-            "Sign in first", 'Open <a href="/">H.İ.S.A.R.</a>, sign in, then come back to this page.'), 401)
+        return pages.message(request, "signin", 401, href="/")
     return _page("Sharing & approvals", OWNER_HTML)
 
 
@@ -536,114 +534,58 @@ def _fmt_size(n: int | None) -> str:
     return ""
 
 
-def _message_html(title: str, body: str) -> str:
-    return f'<div class="card"><h1>{html.escape(title)}</h1><p>{body}</p></div>'
-
-
-def _recipient_html(token: str, info: dict, mode: str, state: str) -> str:
-    name = html.escape(info["name"])
-    size = html.escape(_fmt_size(info.get("size")))
-    tok = html.escape(token)
-    return f"""
-<div class="card" id="app" data-token="{tok}" data-state="{state}">
-  <div class="kicker">H.İ.S.A.R. · shared file</div>
-  <div class="file"><div class="glyph">▤</div><div><div class="fname">{name}</div><div class="meta">{size}</div></div></div>
-  <div id="body"></div>
-</div>
-<script>
-(() => {{
-  const app = document.getElementById("app"), body = document.getElementById("body");
-  const T = app.dataset.token, base = "/s/" + encodeURIComponent(T);
-  let timer = null;
-  const dl = (auto) => {{
-    body.innerHTML = '<a class="btn" href="' + base + '/download">Download</a>';
-    if (auto) location.href = base + "/download";
-  }};
-  const render = (state, msg) => {{
-    clearTimeout(timer);
-    if (state === "open") return dl(false);
-    if (state === "approved") return dl(app.dataset.state === "pending");
-    app.dataset.state = state;
-    if (state === "pending") {{
-      body.innerHTML = '<p class="wait"><span class="pulse"></span>Waiting for the owner to approve this download…</p>'
-        + '<p class="hint">Keep this page open. The download starts by itself once approved.</p>';
-      timer = setTimeout(poll, 3000);
-      return;
-    }}
-    const note = state === "denied" ? '<p class="err">The owner declined this request.</p>' : (msg ? '<p class="err">' + msg + '</p>' : '<p class="hint">This file is protected. The owner has to approve each download.</p>');
-    body.innerHTML = note + '<button class="btn" id="ask">' + (state === "denied" ? "Ask again" : "Request download") + '</button>';
-    document.getElementById("ask").onclick = ask;
-  }};
-  async function ask() {{
-    const r = await fetch(base + "/request", {{ method: "POST" }});
-    const j = await r.json().catch(() => ({{}}));
-    if (!r.ok) return render("none", j.detail || "Request failed.");
-    render(j.status);
-  }}
-  async function poll() {{
-    try {{
-      const r = await fetch(base + "/status", {{ cache: "no-store" }});
-      const j = await r.json();
-      if (j.status === "approved") {{ app.dataset.state = "pending"; return render("approved"); }}
-      render(j.status === "none" ? "none" : j.status, j.status === "none" ? "The request expired. Ask again." : "");
-    }} catch {{ timer = setTimeout(poll, 5000); }}
-  }}
-  render(app.dataset.state === "approved" ? "open" : app.dataset.state);
-}})();
-</script>"""
-
-
 def _page(title: str, inner: str, code: int = 200) -> HTMLResponse:
     doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071024">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>{html.escape(title)} — H.İ.S.A.R.</title>
-<link rel="icon" href="/hisar-mark.svg">
-<style>{PAGE_CSS}</style></head><body><main>{inner}</main></body></html>"""
+<title>{html.escape(title)} — Hisar</title>
+<link rel="icon" href="/icon-192.png">
+<style>{PAGE_CSS}</style></head><body><main><a class="brand" href="/">{pages.BRAND}</a>{inner}</main></body></html>"""
     return HTMLResponse(doc, status_code=code, headers={"Cache-Control": "no-store"})
 
 
 PAGE_CSS = """
-:root{--bg:#0a1014;--panel:#0e161b;--line:#1e3038;--fg:#dbe6ea;--dim:#7f98a2;--accent:#36abca;--amber:#e3a74a;--bad:#e0564f}
+:root{color-scheme:dark;--fg:#f2f6ff;--dim:#b8c8e4;--faint:#97abd0;--line:rgba(219,232,255,.12);--ctl:rgba(219,232,255,.1);--gold:#ffdc9c;--bad:#ffb9ae;--ok:#a8f5cb}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 20% 0%,#10303a 0%,transparent 60%),var(--bg);
-  color:var(--fg);font:15px/1.55 Rajdhani,system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:760px;margin:0 auto;padding:6vh 18px}
-a{color:var(--accent)}
-.card{background:rgba(14,22,27,.86);border:1px solid var(--line);border-radius:16px;padding:22px 24px;margin:0 0 18px;
-  backdrop-filter:blur(12px)}
-h1{font-size:.95rem;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin:0 0 .8rem}
-h2{font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);margin:0 0 .8rem;display:flex;justify-content:space-between;align-items:center}
-.kicker{font:12px "Share Tech Mono",ui-monospace,monospace;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;margin-bottom:14px}
-.file{display:flex;gap:14px;align-items:center;margin-bottom:18px}
-.glyph{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:#11303a;color:var(--accent);font-size:22px;flex:none}
-.fname{font-size:1.15rem;font-weight:600;word-break:break-all}
-.meta,.hint{color:var(--dim);font-size:.9rem}
-.err{color:var(--bad)}
-.btn{display:inline-block;border:0;border-radius:10px;padding:10px 18px;background:var(--accent);color:#04161c;font-weight:600;font-size:15px;
-  font-family:inherit;text-decoration:none;cursor:pointer}
-.btn.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
-.btn.bad{background:transparent;color:var(--bad);border:1px solid #5a2826}
-.btn.small{padding:6px 12px;font-size:13px}
+html{background:#071024}
+body{margin:0;min-height:100vh;color:var(--fg);-webkit-font-smoothing:antialiased;
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:url(/hisar-night.svg) 70% 100%/cover}
+main{max-width:780px;margin:0 auto;padding:26px 18px calc(48px + env(safe-area-inset-bottom))}
+.brand{display:inline-flex;align-items:center;gap:9px;color:inherit;font-size:16px;font-weight:700;text-decoration:none}
+.brand svg{width:17px;height:21px}
+h1{font-size:clamp(34px,6vw,52px);font-weight:700;letter-spacing:-.03em;line-height:1.05;margin:5vh 0 10px}
+.lead{max-width:36em;margin:0 0 28px;color:#d3dff6;font-size:16.5px}
+.card{background:rgba(13,26,54,.86);border-radius:20px;padding:18px 22px 10px;margin:0 0 14px;
+  box-shadow:0 14px 40px rgba(3,7,18,.35),inset 0 0 0 1px var(--line);backdrop-filter:blur(36px) saturate(160%);-webkit-backdrop-filter:blur(36px) saturate(160%)}
+h2{font-size:17px;font-weight:700;margin:0 0 6px;min-height:34px;display:flex;gap:12px;justify-content:space-between;align-items:center}
+.meta{color:var(--faint);font-size:13.5px;overflow-wrap:anywhere}
+.btn{min-height:40px;border:0;border-radius:11px;padding:8px 17px;background:#fff;color:#10203f;font-family:inherit;font-size:14.5px;font-weight:600;line-height:1.2;cursor:pointer}
+.btn:hover{background:#e6eeff}
+.btn.sec,.btn.bad,h2 .btn{background:var(--ctl);color:var(--fg)}
+.btn.bad{color:var(--bad)}
+.btn.sec:hover,.btn.bad:hover,h2 .btn:hover{background:rgba(219,232,255,.18)}
 .btn:disabled{opacity:.5;cursor:default}
-.wait{display:flex;gap:10px;align-items:center;color:var(--amber)}
-.pulse{width:10px;height:10px;border-radius:50%;background:var(--amber);animation:p 1.2s infinite}
-@keyframes p{0%{box-shadow:0 0 0 0 rgba(227,167,74,.6)}100%{box-shadow:0 0 0 12px rgba(227,167,74,0)}}
-.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
-.row:first-of-type{border-top:0}
-.row .who{min-width:0;flex:1 1 220px}
+:is(.btn,select,.brand):focus-visible{outline:2px solid #fff;outline-offset:2px}
+.row{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:13px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.row .who{min-width:0;flex:1 1 240px}
+.row b{font-weight:600;overflow-wrap:anywhere}
 .row .actions{display:flex;gap:8px;flex-wrap:wrap}
-.tag{font:11px "Share Tech Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--dim)}
-.tag.pending{color:var(--amber);border-color:#5b4420}.tag.approved,.tag.public{color:var(--accent);border-color:#1f4b57}.tag.denied{color:var(--bad);border-color:#5a2826}
-select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit}
-.empty{color:var(--dim)}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#11303a;border:1px solid var(--line);padding:8px 14px;border-radius:10px;display:none}
+.tag{font-size:13px;font-weight:600;color:var(--faint);text-transform:capitalize;margin-left:6px}
+h2 .tag{text-transform:none;margin:0}
+.tag.pending{color:var(--gold)}.tag.approved{color:var(--ok)}.tag.denied{color:var(--bad)}
+select{min-height:40px;background:#13254a;color:var(--fg);border:1px solid var(--line);border-radius:11px;padding:6px 10px;font:inherit;font-size:14.5px}
+.empty{color:var(--dim);padding:4px 0 12px}
+#toast{position:fixed;right:16px;top:16px;max-width:min(360px,calc(100vw - 32px));z-index:60;background:rgba(22,41,80,.97);box-shadow:0 14px 40px rgba(3,7,18,.45),inset 0 0 0 1px var(--line);padding:13px 18px;border-radius:16px;display:none}
+@media (max-width:760px){body::before{background-position:22% 100%}}
+@media (max-width:560px){.card{padding:16px 16px 8px}.row .actions{width:100%}.row .actions .btn{flex:1;min-height:46px}.row .actions select{flex:1 1 100%;min-height:46px}}
 
 /* ── authorization overlay: sits above the phone's own fingerprint sheet ── */
 #auth{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:flex-start;
-  padding-top:12vh;background:radial-gradient(600px 420px at 50% 30%,rgba(16,48,58,.55),transparent 70%),rgba(3,9,12,.9);
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);opacity:0;transition:opacity .35s ease;--c:#36abca;--g:rgba(54,171,202,.28)}
+  padding-top:12vh;background:radial-gradient(640px 460px at 50% 34%,rgba(31,90,210,.42),transparent 72%),rgba(5,11,24,.9);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);opacity:0;transition:opacity .35s ease;--c:#a9c6ff;--g:rgba(120,165,255,.3)}
 #auth.on{opacity:1}
 @media (min-width:760px) and (min-height:640px){#auth{justify-content:center;padding-top:0}}
 #auth .stage{position:relative;width:min(62vw,250px);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
@@ -661,7 +603,7 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 #auth.link .r2{animation-duration:1.1s}
 #auth.verify .r2,#auth.verify .r3{animation-duration:.7s}
 #auth.verify .fp path{animation:none;stroke-dashoffset:0;opacity:.9}
-#auth.ok{--c:#8ff0ff;--g:rgba(143,240,255,.5)}
+#auth.ok{--c:#fff;--g:rgba(190,214,255,.6)}
 #auth.ok .ring{animation:none;stroke-dasharray:100 0;stroke-opacity:.9}
 #auth.ok .r0{stroke-opacity:.3}
 #auth.ok .fp path{animation:none;stroke-dashoffset:0;opacity:1}
@@ -670,14 +612,14 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 #auth.ok .wave{animation:a-wave 1s cubic-bezier(.2,.8,.2,1) forwards}
 #auth.ok .wave.w2{animation-delay:.14s}
 #auth.ok .stage{transform:scale(.96)}
-#auth.bad{--c:#e0564f;--g:rgba(224,86,79,.35)}
+#auth.bad{--c:#ffb9ae;--g:rgba(255,150,136,.3)}
 #auth.bad .ring{animation-play-state:paused;stroke-opacity:.5}
 #auth.bad .fp path{animation:none;stroke-dashoffset:0;opacity:.55}
 #auth.bad .stage{animation:a-shake .42s cubic-bezier(.36,.07,.19,.97)}
 #auth .txt{margin-top:28px;text-align:center;min-height:5.2em;padding:0 24px}
-#auth .k{font:12px "Share Tech Mono",ui-monospace,monospace;letter-spacing:.34em;text-transform:uppercase;color:var(--c);
+#auth .k{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.2;color:var(--c);
   transition:color .4s ease}
-#auth .t{margin-top:10px;font-size:1.15rem;font-weight:600;color:var(--fg);word-break:break-all}
+#auth .t{margin-top:8px;font-size:17px;font-weight:600;color:var(--fg);word-break:break-all}
 #auth .s{margin-top:4px;color:var(--dim);font-size:.92rem}
 #auth .k,#auth .s{animation:a-in .35s ease}
 @keyframes a-spin{to{transform:rotate(360deg)}}
@@ -692,9 +634,9 @@ select{background:var(--panel);color:var(--fg);border:1px solid var(--line);bord
 
 
 OWNER_HTML = r"""
-<div class="card"><h1>Sharing &amp; approvals</h1>
-  <p class="hint">Protected links only download after you approve the request here with your passkey (fingerprint / face).
-  Open this page on your phone, or approve from a computer and pick “use a phone” when the browser asks.</p></div>
+<h1>Sharing</h1>
+<p class="lead">Protected links open only after you approve the request here with your fingerprint or face.
+  Use this page on your phone, or approve from a computer and choose “use a phone” when the browser asks.</p>
 <div class="card"><h2>Download requests <span id="pc" class="tag"></span></h2><div id="reqs" class="empty">Loading…</div></div>
 <div class="card"><h2>Passkeys <button class="btn small" id="addkey">Add passkey</button></h2><div id="keys" class="empty">Loading…</div></div>
 <div class="card"><h2>Share links</h2><div id="links" class="empty">Loading…</div></div>
@@ -792,7 +734,7 @@ OWNER_HTML = r"""
     const fresh = requests.filter((r) => r.status === "pending" && !seen.has(r.id));
     if (!first && fresh.length) { toast("New download request: " + fresh[0].file_name); navigator.vibrate?.(200); }
     requests.forEach((r) => seen.add(r.id)); first = false;
-    document.title = (pending ? "(" + pending + ") " : "") + "Sharing & approvals — H.İ.S.A.R.";
+    document.title = (pending ? "(" + pending + ") " : "") + "Sharing & approvals — Hisar";
     const box = $("reqs");
     if (!requests.length) { box.className = "empty"; box.textContent = "No requests in the last 24 hours."; delete box.dataset.html; return; }
     box.className = "";

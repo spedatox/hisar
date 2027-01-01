@@ -3,27 +3,27 @@
   max-height: calc(100% - 48px);
   margin: auto;
   padding: 24px;
-  border: 1px solid #355164;
+  border: 1px solid #dbe8ff2b;
   border-radius: 20px;
-  color: #edf6fa;
-  background: #101d2a;
-  box-shadow: 0 24px 80px #05091380;
-  font: 1rem/1.55 system-ui, sans-serif;
+  color: #f2f6ff;
+  background: #13254a;
+  box-shadow: 0 24px 80px #03071280;
+  font: 1rem/1.55 -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, sans-serif;
 }
-.install-dialog::backdrop { background: #050913bf; }
+.install-dialog::backdrop { background: #030712a6; }
 .install-dialog img { display: block; margin-bottom: 14px; }
 .install-dialog h2 { margin: 0 0 8px; font-size: 1.35rem; }
-.install-dialog p { margin: 0 0 20px; color: #bacbd7; }
+.install-dialog p { margin: 0 0 20px; color: #b8c8e4; }
 .install-dialog button {
   min-height: 44px;
   padding: 8px 20px;
   border: 0;
   border-radius: 10px;
-  color: #0a1a24;
-  background: #91def0;
+  color: #10203f;
+  background: #fff;
   font: inherit;
   font-weight: 650;
   cursor: pointer;
 }
-.install-dialog button:hover { background: #b3ecf7; }
-.install-dialog button:focus-visible { outline: 2px solid #d0f5ff; outline-offset: 4px; }
+.install-dialog button:hover { background: #dbe8ff; }
+.install-dialog button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
